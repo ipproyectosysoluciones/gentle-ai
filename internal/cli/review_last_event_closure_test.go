@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
@@ -92,6 +94,88 @@ func cliReviewerCaptureArgs(t *testing.T, repo string, started ReviewFacadeStart
 		Evidence: []string{"inspected the complete frozen candidate scope named by the capture binding"},
 	})
 	return append(binding, "--input", resultPath)
+}
+
+func TestFinalLensApprovalLockContention(t *testing.T) {
+	reviewEnabledHome(t)
+	repo := initReviewCLIRepo(t)
+	started := startHighRiskCLIReview(t, repo)
+	store, err := reviewtransaction.CompactAuthoritativeStore(t.Context(), repo, started.LineageID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	captured := captureHistoricalCompactReviewerResults(t, repo, store, initial)
+	// Hold the shared version lock only after all lens slots are admitted.
+	lock, err := reviewtransaction.AcquireAuthorityFileLock(filepath.Join(filepath.Dir(store.Dir), "LOCK"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Release()
+	closeReview := func(ctx context.Context) (*reviewLastEventClosureResult, error) {
+		return closeReviewOnLastCapturedLens(ctx, repo, store, captured, "")
+	}
+	t.Run("cancel and exhaust without mutation", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			go func() {
+				synctest.Wait()
+				cancel()
+			}()
+			if result, err := closeReview(ctx); result != nil || !errors.Is(err, context.Canceled) {
+				t.Errorf("cancel while waiting: result present=%t, err=%v", result != nil, err)
+			}
+			start := time.Now()
+			if result, err := closeReview(t.Context()); result != nil || !errors.Is(err, reviewtransaction.ErrStoreLockContended) || time.Since(start) == 0 {
+				t.Errorf("persistent contention: result present=%t, err=%v after %v", result != nil, err, time.Since(start))
+			}
+		})
+	})
+	if current, err := store.Load(); err != nil || current.Revision != captured.Revision {
+		t.Fatalf("failed approval changed admitted authority: revision=%q err=%v", current.Revision, err)
+	}
+
+	var terminal *reviewLastEventClosureResult
+	synctest.Test(t, func(t *testing.T) {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			terminal, err = closeReview(t.Context())
+		}()
+		synctest.Wait() // Release only once the approval is blocked in its retry wait.
+		if err := lock.Release(); err != nil {
+			t.Fatal(err)
+		}
+		<-done
+		if err != nil {
+			t.Errorf("final lens after transient contention: %v", err)
+		}
+	})
+	if terminal == nil || terminal.State != reviewtransaction.StateApproved {
+		t.Fatal("missing approved final lens result")
+	}
+	assertApprovedAcknowledgementTransition(t, terminal.Acknowledgement, repo, started.LineageID, started.TargetIdentity, terminal.StoreRevision)
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		result, err := closeReview(t.Context())
+		var stale *reviewtransaction.CompactRevisionConflictError
+		if result != nil || !errors.As(err, &stale) || time.Since(start) != 0 {
+			t.Errorf("stale approval must fail without retry: result present=%t, err=%v after %v", result != nil, err, time.Since(start))
+		}
+	})
+	var output bytes.Buffer
+	if err := RunReview([]string{"status", "--cwd", repo, "--lineage", started.LineageID, "--contract", ReviewIntegrationContractV2, "--next-transition"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	var status ReviewTargetStatusResult
+	decodeStrictReviewJSON(t, output.Bytes(), &status)
+	if status.NextTransition == nil || status.NextTransition.Execute == nil || status.NextTransition.Execute.Command != terminal.Acknowledgement.Command {
+		t.Fatal("bound STATUS did not replay the winning acknowledgement")
+	}
 }
 
 func TestLastReviewerCaptureIssuesReplayableAcknowledgementThenBurns(t *testing.T) {
@@ -1452,27 +1536,11 @@ func continuationProbeStart(t *testing.T, selectors []string) ReviewIntegrationS
 		t.Fatalf("selector STATUS did not offer a fresh START: %+v", status.NextTransition)
 	}
 	args := continuationProbeExecutionArgs(t, status.NextTransition.Execute, "review.start")
-	grantArgs := continuationProbeGrantArgs(t, continuationProbeMustRun(t, args))
-	started := decodeNegotiatedReviewStart(t, continuationProbeMustRun(t, grantArgs))
+	started := decodeNegotiatedReviewStart(t, continuationProbeMustRun(t, args))
 	if started.State != reviewtransaction.StateReviewing || !reflect.DeepEqual(started.SelectedLenses, []string{reviewtransaction.LensRisk, reviewtransaction.LensReliability}) || started.RepositoryContext == nil {
 		t.Fatalf("START did not create the requested reviewing authority: %+v", started)
 	}
 	return started
-}
-
-func continuationProbeGrantArgs(t *testing.T, output []byte) []string {
-	t.Helper()
-	consent := decodeConsentQuestion(t, output)
-	if consent.Schema != ReviewIntegrationConsentSchemaV3 {
-		t.Fatalf("expected consent relay: %s", output)
-	}
-	for _, choice := range consent.Choices {
-		if choice.Answer == "granted" {
-			return invocationArgs(t, choice.Invocation)
-		}
-	}
-	t.Fatalf("consent relay did not offer a grant: %s", output)
-	return nil
 }
 
 func continuationProbeReviewerCaptures(t *testing.T, started ReviewIntegrationStartResult, location string) reviewLastEventClosureResult {

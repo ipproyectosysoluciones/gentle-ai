@@ -17,7 +17,7 @@ import (
 )
 
 // The v5.0.0 OpenCode routing digest guards the release fixture independently
-// of the current renderer (only step 7 changed). Its installer recognized both
+// of the current renderer (restore step 7 and omit the later escalation guidance). Its installer recognized both
 // blocks by marker, not by prompt digest as it does for separate role agents.
 const releasedOpenCodeRoutingDigest = "6f527301c5a429f53ac1157269aae8d34da71c20d590ea7bbf5f32487b9830a0"
 
@@ -42,6 +42,18 @@ func TestReleasedOpenCodeCloseUpgradesAndUninstalls(t *testing.T) {
 		t.Fatal("current OpenCode routing has no complete Close step")
 	}
 	releasedRouting := before + "\n" + releasedOpenCodeClose + "\n" + after
+	releasedRouting = strings.Replace(releasedRouting, "- After an escalated assessment, use `next_transition.command` with your lens selection. The returned STATUS already carries the escalation; never append it again to STATUS or START. Run the returned START unchanged.\n", "", 1)
+	releasedRouting = strings.NewReplacer(
+		"small if understood, risk is contained and work resumes from the request and `git diff`; large only if not resumable. File, command, test and fix counts or a todo request never decide size.", "small when understood, risk is contained, and the work could be resumed from the original request and `git diff` alone; large only when that resume test fails. Never classify by counting files, commands, tests, fixes, or a requested todo list.",
+		"Run unasked on every request.", "Every request enters it, on every runtime, without the user asking for a workflow, a plan, or task tracking.",
+		"Handle implementation details and review metadata without interrupting the user. ", "",
+		"outcome: reviewed, left unreviewed by the user, passive,", "outcome: granted, declined, passive,",
+		"Keep existing risk and authority unchanged.", "Keep existing risk, consent, and authority unchanged.",
+		"replaces its roles, or adds", "replaces its roles or candidate consent, or adds",
+		"with no reviewer. Medium/high runs the native review only when", "with no reviewer or consent ceremony. Medium/high relays the existing candidate consent only when",
+		"native plan: it starts without asking whether to review. When the user leaves this candidate unreviewed, obey and continue under ordinary policy.", "native plan: native review runs only on grant; a decline continues under ordinary policy.",
+		"While it is on, a review that is due runs without asking and uses models.", "Candidate consent remains separate from the mode default.",
+	).Replace(releasedRouting)
 	if sum := fmt.Sprintf("%x", sha256.Sum256([]byte(releasedRouting))); sum != releasedOpenCodeRoutingDigest {
 		t.Fatalf("v5.0.0 OpenCode routing fixture SHA-256 = %s, want %s", sum, releasedOpenCodeRoutingDigest)
 	}

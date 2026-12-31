@@ -29,6 +29,9 @@ func withJSONBOMOf(base, out []byte) []byte {
 	return out
 }
 
+// MergeJSONObjects merges overlayJSON into baseJSON. A blank base is an empty
+// object; any other base that does not parse is refused, never replaced, because
+// it may still hold every setting the user has.
 func MergeJSONObjects(baseJSON []byte, overlayJSON []byte) ([]byte, error) {
 	merged, err := mergeJSONObjects(baseJSON, overlayJSON)
 	if err != nil {
@@ -41,11 +44,7 @@ func mergeJSONObjects(baseJSON []byte, overlayJSON []byte) ([]byte, error) {
 	_, baseJSON = splitJSONBOM(baseJSON)
 	base, err := unmarshalJSONObject(baseJSON)
 	if err != nil {
-		// Real user machines may have a malformed or non-JSON mcp.json (e.g. a file
-		// that starts with "a" or contains arbitrary text). The installer backup step
-		// already snapshots the existing file before apply, so proceeding with an
-		// empty base is safe and far preferable to aborting the whole install.
-		base = map[string]any{}
+		return nil, fmt.Errorf("refuse to overwrite a file that is not valid JSON (comments and trailing commas are accepted, other JSON5 syntax is not); fix its syntax or move the file away, then retry: %w", err)
 	}
 
 	overlay, err := unmarshalJSONObject(overlayJSON)
@@ -70,10 +69,15 @@ func mergeJSONObjects(baseJSON []byte, overlayJSON []byte) ([]byte, error) {
 // is the OpenCode merge (see MergeOpenCodeJSONCObjects); every .json path keeps
 // the shared merge behavior for all agents.
 func MergeJSONObjectsForPath(path string, baseJSON []byte, overlayJSON []byte) ([]byte, error) {
+	merge := MergeJSONObjects
 	if strings.HasSuffix(path, ".jsonc") {
-		return MergeOpenCodeJSONCObjects(baseJSON, overlayJSON)
+		merge = MergeOpenCodeJSONCObjects
 	}
-	return MergeJSONObjects(baseJSON, overlayJSON)
+	merged, err := merge(baseJSON, overlayJSON)
+	if err != nil {
+		return nil, fmt.Errorf("merge %q: %w", path, err)
+	}
+	return merged, nil
 }
 
 // MergeOpenCodeJSONCObjects merges JSON object overlays into OpenCode settings
@@ -149,8 +153,9 @@ func MarshalJSONPreservingPermissions(base []byte, value any) ([]byte, error) {
 }
 
 // MergeJSONDefaultsForPath fills missing values without overriding user policy.
-// New rules precede existing rules, except an initial catch-all allow remains
-// the fallback before new defaults. Existing rule order and scalar values win.
+// New rules precede existing rules, except that an existing catch-all allow
+// stays in place as the fallback and new defaults follow it. Existing rule
+// order and scalar values win.
 func MergeJSONDefaultsForPath(path string, baseJSON, defaultsJSON []byte) ([]byte, error) {
 	return mergeJSONDefaultsForPath(path, baseJSON, defaultsJSON, false)
 }
@@ -240,12 +245,30 @@ func marshalPermissionOrder(base []byte, value any, ordered bool) ([]byte, error
 		}
 	}
 	sort.Strings(added)
+	// Permission rules resolve last-match-wins, so an added catch-all "*" must
+	// precede every added rule: keys starting with a quote or another byte below
+	// '*' would otherwise sort ahead of it and be overridden by it.
+	if ordered {
+		for i, key := range added {
+			if key == "*" {
+				added = append([]string{"*"}, append(added[:i:i], added[i+1:]...)...)
+				break
+			}
+		}
+	}
 	keys := append(append([]string{}, existing...), added...)
 	// Newly introduced rules must not override existing custom rules.
 	if ordered {
 		keys = append(append([]string{}, added...), existing...)
-		if len(existing) > 0 && existing[0] == "*" && string(raw["*"]) == `"allow"` {
-			keys = append([]string{"*"}, append(added, existing[1:]...)...)
+		// An existing catch-all allow would override every added rule placed
+		// before it, wherever the user put it. Insert the added rules right after
+		// it and keep every user rule in place: rules before the catch-all were
+		// already overridden by it, and rules after it still win.
+		for i, key := range existing {
+			if key == "*" && string(raw["*"]) == `"allow"` {
+				keys = append(append(append([]string{}, existing[:i+1]...), added...), existing[i+1:]...)
+				break
+			}
 		}
 	}
 	var compact bytes.Buffer
@@ -973,6 +996,37 @@ func topLevelJSONCPropertyValueRange(content, key string) (int, int, int, bool) 
 		}
 	}
 	return 0, 0, 0, false
+}
+
+// InsertJSONCStringMember prepends a missing member to an existing top-level
+// object in decoded settings without rewriting its key, comments or values.
+func InsertJSONCStringMember(raw []byte, object, key, value string) ([]byte, error) {
+	if err := RejectDuplicateJSONKeys(raw); err != nil {
+		return raw, err
+	}
+	bom, _ := splitJSONBOM(raw)
+	s := string(raw)
+	i := scanJSONCWhitespaceAndComments(s, len(bom))
+	for i < len(s) && (s[i] == '{' || s[i] == ',') {
+		i = scanJSONCWhitespaceAndComments(s, i+1)
+		var name string
+		dec := json.NewDecoder(strings.NewReader(s[i:]))
+		if err := dec.Decode(&name); err != nil {
+			break
+		}
+		colon := scanJSONCWhitespaceAndComments(s, i+int(dec.InputOffset()))
+		i = scanJSONCWhitespaceAndComments(s, colon+1)
+		if name == object && i < len(s) && s[i] == '{' {
+			member := strconvQuote(key) + ": " + strconvQuote(value)
+			first := scanJSONCWhitespaceAndComments(s, i+1)
+			if first < len(s) && s[first] != '}' {
+				member += ","
+			}
+			return []byte(s[:i+1] + member + s[i+1:]), nil
+		}
+		i = scanJSONCWhitespaceAndComments(s, scanJSONCValueEnd(s, i))
+	}
+	return raw, fmt.Errorf("cannot locate JSONC object %q", object)
 }
 
 func scanJSONCWhitespaceAndComments(content string, i int) int {

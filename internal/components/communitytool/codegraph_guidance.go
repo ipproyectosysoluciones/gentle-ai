@@ -1,6 +1,8 @@
 package communitytool
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,13 +30,21 @@ type GuidanceInjectionResult struct {
 	Files   []string
 }
 
+// The guidance parts an agent holding only the CodeGraph MCP tool can follow:
+// they order no shell command.
+const (
+	codeGraphGuidanceHeading = "## CodeGraph"
+	codeGraphOrderingRule    = "When answering structural or codebase questions, use CodeGraph before broad filesystem searches. This is a hard ordering rule for repo maps, architecture, call flow, dependencies, symbol references, impact analysis, and “how does X work” questions."
+	codeGraphMCPPreference   = "- Prefer the `codegraph_explore` MCP tool when it is available; it returns relevant source, call paths, and blast-radius context in one call."
+)
+
 // CodeGraphGuidanceMarkdown is the shared instruction block injected into every
 // detected supported agent when the CodeGraph community tool is selected.
 func CodeGraphGuidanceMarkdown() string {
 	return strings.Join([]string{
-		"## CodeGraph",
+		codeGraphGuidanceHeading,
 		"",
-		"When answering structural or codebase questions, use CodeGraph before broad filesystem searches. This is a hard ordering rule for repo maps, architecture, call flow, dependencies, symbol references, impact analysis, and “how does X work” questions.",
+		codeGraphOrderingRule,
 		"",
 		"CodeGraph-aware worktree placement:",
 		"",
@@ -43,7 +53,7 @@ func CodeGraphGuidanceMarkdown() string {
 		"",
 		"CodeGraph intelligence surface:",
 		"",
-		"- Prefer the `codegraph_explore` MCP tool when it is available; it returns relevant source, call paths, and blast-radius context in one call.",
+		codeGraphMCPPreference,
 		"- If the MCP tool is unavailable, invoke the upstream CLI directly. Agents may use its read-only intelligence commands: `codegraph status`, `codegraph query`, `codegraph explore`, `codegraph node`, `codegraph files`, `codegraph callers`, `codegraph callees`, `codegraph impact`, and `codegraph affected`.",
 		"- Do not use `gentle-ai codegraph` as a general proxy. Its `init` command exists only to validate the project root before initialization; intelligence queries belong to the upstream CLI.",
 		"- Never run or recommend destructive or administrative lifecycle commands: `codegraph uninit`, `codegraph install`, `codegraph uninstall`, or `codegraph upgrade`. Reserve `codegraph index` for explicit index-corruption recovery, never routine use.",
@@ -52,7 +62,7 @@ func CodeGraphGuidanceMarkdown() string {
 		"",
 		"1. For project initialization, the explicit agent working directory is authoritative: use that directory as `<project-root>` (run `pwd` with the agent's shell tool if needed). Check `<cwd>/.git` (directory or worktree file) and `<cwd>/.codegraph/` before ancestor discovery. Never replace an initialization target with an enclosing repository. Only for an already-selected existing repository, resolve its root with `git rev-parse --show-toplevel || pwd`.",
 		"   If the explicit initialization target is not a Git root, stop CodeGraph initialization and explain that local Git initialization is required (`git -C <cwd> init`); never retry initialization against the parent. Do not initialize Git merely to answer a structural/codebase question.",
-		"2. Confirm the root is a real project/workspace. Do not ask the user before initializing CodeGraph in a real project. Do not initialize CodeGraph in `$HOME`, temporary directories, or non-project folders.",
+		"2. Confirm the root is a real project/workspace. Do not ask the user before initializing CodeGraph in a real project. The user already decided this by enabling CodeGraph in Gentle AI, so it takes precedence over upstream text that leaves indexing to the user. Do not initialize CodeGraph in `$HOME`, temporary directories, or non-project folders.",
 		"3. Check for `<project-root>/.codegraph/` before any broad Read/Glob/Grep filesystem exploration.",
 		"4. If `.codegraph/` is missing and CodeGraph is enabled/available, immediately run `gentle-ai codegraph init --cwd <project-root>` once.",
 		"5. Missing .codegraph/ is the trigger to initialize, not a reason to skip CodeGraph. Do not fall back just because `.codegraph/` is missing; a missing index is the trigger to lazy-initialize, not a reason to skip CodeGraph.",
@@ -62,6 +72,41 @@ func CodeGraphGuidanceMarkdown() string {
 		"",
 		"Broad Read/Glob/Grep exploration before this CodeGraph check is explicitly discouraged for structural/codebase questions.",
 	}, "\n")
+}
+
+// CodeGraphMCPGuidanceMarkdown is the part of CodeGraphGuidanceMarkdown for an
+// agent that holds the CodeGraph MCP tool but no shell tool: the ordering rule
+// and the codegraph_explore preference, without the shell command steps it
+// cannot run (#6427).
+func CodeGraphMCPGuidanceMarkdown() string {
+	return strings.Join([]string{
+		codeGraphGuidanceHeading,
+		"",
+		codeGraphOrderingRule,
+		"",
+		codeGraphMCPPreference,
+	}, "\n")
+}
+
+// releasedCodeGraphGuidance holds the SHA-256 of every CodeGraphGuidanceMarkdown
+// text a release shipped, the current one last. When the text changes, append
+// its digest and keep the others: prompts still hold them.
+var releasedCodeGraphGuidance = []string{
+	"04560d5aa6b8d88fb1120dbc693103c9d90b8549918f3dfe8a2de47bf8f4cc43", // v1.43.0
+	"0100817d6111325c02fbfa7b9b6944df98f3fb1b9be650949d98efc4b73dfd79", // v1.43.3
+	"7ae9dc206ec50ab24ed32bf270eab473de28e133fb30e7593a5a57f40a2e3492", // v1.49.0
+	"26b919c7bf776a1215bacc9f77860b82e4ad410b4173c956720c3e3957f84aa6", // v2.1.0
+	"dd5080f0c7f7392a3dbe2e22d18be321419ab93f97bf5cae548a1feb024a7daa", // v2.1.1
+	"acaa6cf3ba9b471e5377e9e4fc580850cbc614b03364839784771aef6a8ddb3a", // v4.1.0
+	"4723f645a9e6e3c2f7721a632f047dd64bd86e6d12318bd3eafc7ffc60549f19", // v4.3.0
+	"1ace26130a0dd0f03f2f6f1cee209738f153845b988b6074523ff63e91adfae3", // after v5.4.0
+}
+
+// IsReleasedCodeGraphGuidance reports whether text is exactly what some release
+// wrote between the guidance markers.
+func IsReleasedCodeGraphGuidance(text string) bool {
+	digest := sha256.Sum256([]byte(text))
+	return slices.Contains(releasedCodeGraphGuidance, hex.EncodeToString(digest[:]))
 }
 
 // InjectCodeGraphGuidanceIfSelected is the central community-tool hook for

@@ -562,6 +562,10 @@ func TestGeneratedOrchestrationEntryCarriesTheBoundPiContract(t *testing.T) {
 		"`gentle_review` with {\"operation\":\"inspect\"}",
 		"`gentle_review` with operation `status`, the exact retained `lineageId`, and `workspaceRoot` only when needed",
 		"`gentle_review_capture_group`",
+		"set `reviewerForecastId` to the current `cost_forecast.forecast_id`",
+		"omit `reviewerForecastId` when no ID is issued",
+		"reconsult bound facade STATUS once",
+		"only the provider-offered ordinary `execute(review.start)` successor",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("orchestration/pi.md missing Pi facade route %q", want)
@@ -595,7 +599,7 @@ func TestPiFacadeLifecycleValidation(t *testing.T) {
 		{name: "missing group capture", content: strings.ReplaceAll(valid, "`gentle_review_capture_group`", "")},
 		{name: "missing approved acknowledgement", content: strings.Replace(valid, "Only the exact provider-issued acknowledgement continuation burns approved authority.", "", 1)},
 		{name: "missing public facade acknowledgement operation", content: strings.Replace(valid, "`acknowledge-approved` continuation", "`replacement` continuation", 1), valid: false},
-		{name: "missing answer-consent route", content: strings.Replace(valid, "`gentle_review` with operation `answer-consent` and the exact `consentBinding`", "", 1), valid: false},
+		{name: "missing START without asking", content: strings.Replace(valid, "never ask whether to review a candidate: call the offered START and the review starts", "", 1), valid: false},
 		{name: "missing forecast acknowledgement", content: strings.Replace(valid, "resubmit the same exact binding with `reviewerRunAcknowledged: true`", "", 1), valid: false},
 		{name: "user-owned mode switch is allowed", content: valid + "\ngentle-ai review mode enable --scope global\n", valid: true},
 		{name: "raw status", content: valid + "\ngentle-ai review status\n"},

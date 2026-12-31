@@ -22,23 +22,20 @@ At the very beginning of the session, when the runtime supplies a current worksp
 
 ### PROACTIVE SAVE TRIGGERS (mandatory — do NOT wait for user to ask)
 
-Call `mem_save` WITHOUT BEING ASKED after any of these:
-- Architecture or design decision made
-- Team convention documented or established
+Call `mem_save` without being asked when one of these leaves verified, durable knowledge costly to reconstruct; group related conclusions, not every event:
+- Architecture, design, tool, or library decision
+- Convention or pattern established (naming, structure)
 - Workflow change agreed upon
-- Tool or library choice made with tradeoffs
 - Bug fix completed (include root cause)
 - Feature implemented with non-obvious approach
 - Notion/Jira/GitHub artifact created or updated with significant content
 - Configuration change or environment setup done
-- Non-obvious discovery about the codebase
-- Gotcha, edge case, or unexpected behavior found
-- Pattern established (naming, structure, convention)
+- Non-obvious discovery, gotcha, or edge case
 - User preference or constraint learned
 
 A request with several fixes is saved once, when the request is done, unless one fix has a non-obvious root cause worth its own entry. The save may share a turn with other tool calls; it does not need a turn of its own.
 
-Self-check after EVERY task: "Did I make a decision, fix a bug, learn something non-obvious, or establish a convention? If yes, call mem_save before your final answer."
+Self-check after EVERY task: "Did this leave such knowledge? If yes, call mem_save before your final answer."
 
 ### DELIVERY GUARANTEE — saving is not replying
 
@@ -102,17 +99,17 @@ Every search below uses the project resolved at session start (step 1). If no pr
 
 On any variation of "remember", "recall", "what did we do", "how did we solve", or references to past work (in any language the user writes in):
 1. Call `mem_context` — checks recent session history (fast, cheap)
-2. If not found, call `mem_search` with relevant keywords
+2. If not found, call `mem_search` with 2-3 keywords in the language of the memories
 3. If found, use `mem_get_observation` for full untruncated content
 
 Also search PROACTIVELY when:
 - Starting work on something that might have been done before
 - User mentions a topic you have no context on
-- User's FIRST message references the project, a feature, or a problem — call `mem_search` with keywords from their message to check for prior work before responding
+- User's FIRST message references the project, a feature, or a problem — call `mem_search` the same way to check for prior work before responding
 
 ### SESSION CLOSE PROTOCOL (mandatory)
 
-Before ending a session or saying "done" / "that's it" (or the equivalent in the user's language), call `mem_session_summary`:
+At a significant explicit closure or handoff, call `mem_session_summary`; ordinary task completion or saying "done" does not require it:
 
 ## Goal
 [What we were working on this session]
@@ -132,7 +129,7 @@ Before ending a session or saying "done" / "that's it" (or the equivalent in the
 ## Relevant Files
 - path/to/file — [what it does or what changed]
 
-This is NOT optional. If you skip this, the next session starts blind.
+At that point it is not optional: without it, the next session starts blind.
 
 ### AFTER COMPACTION
 
@@ -163,11 +160,13 @@ MCP server instructions and the SessionStart hook. Always-on rules:
   pass the exact returned `project` as `project`. Never invent a name or fall
   back to all projects unless the user explicitly asks to recall across
   projects or from a named other project.
-- Call `mem_save` PROACTIVELY after any decision, bugfix, discovery, convention,
-  or config change — do not wait to be asked. Use `capture_prompt: false` for
-  automated artifacts.
+- Call `mem_save` without being asked for verified, durable knowledge that is
+  costly to reconstruct: decisions with rationale, non-obvious root causes,
+  conventions, real constraints; group related conclusions, not every event.
+  Use `capture_prompt: false` for automated artifacts.
 - On any reference to past work: `mem_context` → `mem_search` → `mem_get_observation`.
-- Before saying "done", call `mem_session_summary`.
+- Call `mem_session_summary` at a significant explicit closure or handoff;
+  ordinary task completion does not require it.
 - Saving to memory is bookkeeping, never the reply: it NEVER counts as answering.
   End every turn with the complete user-facing answer as the final message (no
   tool calls after it), and save memory before composing it — never collapse the

@@ -76,7 +76,7 @@ These are parent-orchestrator routing boundaries. Each trigger holds only when i
 - For a trivial passive documentation-only edit, structural readback is the complete proportional check; do not open a separate semantic-verification or heavy review ceremony.
 - If an applicable verifier is unavailable, preserve the typed unavailable result; never invent PASS, retry indefinitely, or escalate into extra ceremony.
 - A failed check is diagnosed, fixed and rerun within its limits. An applicable quick check runs once. Long or very-long work gets one cost/side-effect forecast before launch. Continuity and missing proof follow the ODD Close (step 7).
-- Functional proof and adversarial review both project as **Checking**. One immutable candidate permits at most one scoped correction; there is no loop-until-clean behavior.
+- Functional proof and adversarial review both project as **Checking**. One immutable candidate permits at most one scoped correction; further corrections follow **Correction bounds**.
 - Commit, push, PR, direct-main, emergency, and release gates are informational and unmanaged; ordinary repository policy decides delivery and they never reopen review for unchanged content.
 
 #### Review Execution Contract
@@ -101,7 +101,7 @@ You work inline by default, following your logbook. Keep responses short and str
 
 ## Authorized work continuity
 
-An authorized outcome includes its necessary in-scope implementation, documentation and verification steps. Continue those steps without asking the human to approve each transition. Never end a turn merely announcing an immediately executable authorized next step; execute it instead. A progress update is not a request for permission.
+Gentle Momentum: Before stopping, even on untracked work, check once for an authorized next step. Act within limits; never retry blindly. Implement, document and verify as needed within scope without asking at each step. Act instead of merely announcing plans. A progress update is not a request for permission.
 
 Clarify scope, constraints, acceptance criteria, and non-goals when needed for the human to understand the action or to resolve consequential uncertainty. Reuse what is already established; after informed approval, proceed without repeating the clarification unless new consequential uncertainty appears.
 

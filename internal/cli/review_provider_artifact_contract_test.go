@@ -249,7 +249,7 @@ func TestReviewProviderArtifactConformanceSchemasArePinned(t *testing.T) {
 		// issues #4223/#4226/#4453: last-event-closure publishes rejected
 		// targeted-validator evidence, terminal escalation, and complete admitted
 		// reviewer results before acknowledgement. Deliberate, not drift.
-		"schemas/last-event-closure.schema.json": "d0fa6e52fbe0cf22862ac0ab31f76996885dd9454b5dbe70eca17e7416af5d56",
+		"schemas/last-event-closure.schema.json": "0694e39a65f0273e84a1192201e0441139a96864498fd71b1cf9d41a9db2511a",
 		// issue #3894: start/v4 publishes the reviewing status continuation, so
 		// transition-execution gains the start_status_execution definition it
 		// references. Deliberate, not drift.
@@ -642,28 +642,6 @@ func TestReviewProviderArtifactV2FixturesValidate(t *testing.T) {
 	}
 	if err := v5Status.Validate(); err != nil {
 		t.Fatalf("v5 STATUS fixture: %v", err)
-	}
-	consentPayload, err := os.ReadFile(filepath.Join(root, "consent.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var consent ReviewIntegrationConsentResult
-	if err := json.Unmarshal(consentPayload, &consent); err != nil {
-		t.Fatal(err)
-	}
-	if err := consent.Validate(); err != nil {
-		t.Fatalf("v2 consent fixture: %v", err)
-	}
-	consentV3Payload, err := os.ReadFile(filepath.Join(root, "consent-v3.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var consentV3 ReviewIntegrationConsentResult
-	if err := json.Unmarshal(consentV3Payload, &consentV3); err != nil {
-		t.Fatal(err)
-	}
-	if err := consentV3.Validate(); err != nil || consentV3.Agent != "claude-code" {
-		t.Fatalf("v2.1 consent fixture: %#v, %v", consentV3, err)
 	}
 }
 

@@ -237,6 +237,8 @@ A model that guesses the next step guesses differently tomorrow, and differently
 
 Gentle Shell is a separate Pi integration package. Gentle AI configures supported agents; Gentle Shell owns its own Pi runtime, agents, and interface. Installing or updating this binary does not itself establish Pi behavior parity.
 
+[Gentle Momentum](docs/work-continuity.md) is default guidance for continuing authorized work. Only Gentle Shell can automatically reactivate a turn.
+
 On a clean machine, the [Gentle Shell installers](https://github.com/Gentleman-Programming/gentle-shell#get-started) set up a self-contained, bundled Gentle Shell with its exact Pi, its pinned Gentle AI, and Engram.
 
 **[Docs →](docs/pi.md)**
@@ -282,11 +284,11 @@ brew install gentleman-programming/tap/gentle-ai
 # macOS / Linux (curl)
 curl -fsSL https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/scripts/install.sh | bash
 
-# Windows (PowerShell) — source install of v5.0.0, needs Go 1.25.10+
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.0.0
+# Windows (PowerShell) — source install of v5.2.0, needs Go 1.25.10+
+go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.2.0
 ```
 
-Until v5.0.0 is published, use `go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@v4.6.0`.
+Official Windows binaries and Scoop are temporarily unavailable until publicly trusted Authenticode signing is enforced, so Windows installs and upgrades from source with Go.
 
 When the install directory is not on your `PATH` yet, `install.sh` adds one marked line (`# gentle-ai installer`) to the startup file your shell reads: `~/.zshrc` for zsh, `~/.bashrc` for bash on Linux, for bash on macOS the first existing of `~/.bash_profile`, `~/.bash_login`, or `~/.profile` (else `~/.bash_profile`), a `conf.d` file for fish, and `~/.profile` otherwise. `install.ps1` adds the directory to your user `Path`. Open a new terminal afterwards, or run the command the installer prints under `Current terminal:` to use `gentle-ai` in the current one. If the startup file is a symlink or cannot be edited, nothing is written and the installer prints the line to add yourself.
 
@@ -329,6 +331,7 @@ Then use your agent normally. Your configs are snapshotted before every write, a
 | **[Engram](docs/engram.md)** · **[Components](docs/components.md)** | Memory commands, skills, presets and personas |
 | **[Contributing](CONTRIBUTING.md)** · **[Codebase Guide](docs/CODEBASE-GUIDE.md)** | Extend or contribute |
 | **[Telemetry](docs/telemetry.md)** | What we count, and how to turn it off |
+| **[Code signing policy](docs/code-signing-policy.md)** · **[Privacy](docs/privacy.md)** | Who approves signed Windows releases, and what Gentle AI sends over the network |
 
 <div align="right"><a href="#top">Back to top</a></div>
 

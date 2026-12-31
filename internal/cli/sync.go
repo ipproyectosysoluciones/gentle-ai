@@ -18,9 +18,11 @@ import (
 	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	opencodeagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
@@ -256,7 +258,9 @@ FLAGS
                                      auto inherits managed on/off, unsupported/unknown stays foreground, off removes only owned launchers
   --pi-background-subagents=auto|on|off
                                      Project the resolved Pi background-subagent policy for gentle-pi; env: GENTLE_AI_PI_BACKGROUND_SUBAGENTS
-                                     auto inherits managed on/off and never enables by itself; only managed policy files are ever overwritten
+                                     auto inherits a saved on/off; with none saved, gentle-pi's default (on) applies and no file is written
+                                     a saved off from before the default became on switches to on once; a later explicit off sticks
+                                     only managed policy files are ever overwritten
   --dry-run                          Preview plan without executing
   --help, -h                         Show this help
 
@@ -2049,7 +2053,7 @@ func runSyncWithSelectionScopeAfterSkip(homeDir string, selection model.Selectio
 			return SyncResult{Agents: selection.Agents, Selection: selection, Background: background}, fmt.Errorf("prepare OpenCode background activation: %w", err)
 		}
 	}
-	piBackground, err := resolvePiBackgroundCLI(false, "", persistedState)
+	piBackground, err := resolvePiBackgroundCLI(homeDir, scope == ScopeGlobal && containsAgent(selection.Agents, model.AgentPi), false, "", persistedState)
 	if err != nil {
 		return SyncResult{Agents: selection.Agents, Selection: selection, Background: background}, err
 	}
@@ -2146,6 +2150,11 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	result.ManualActions = append(result.ManualActions, rt.skippedActions...)
 	result.SkippedAgents = append(result.SkippedAgents, rt.skippedParts...)
 	result.ManualActions = append(result.ManualActions, rt.piCodeGraphActions...)
+	if scope == ScopeGlobal && containsAgent(agentIDs, model.AgentClaudeCode) {
+		for _, path := range agenthooks.MissingClaudeMomentumPins(claude.NewAdapter().SettingsPath(homeDir)) {
+			result.ManualActions = append(result.ManualActions, fmt.Sprintf("WARNING: Claude Code Momentum executable %q is missing. The personal hook was preserved; update its path in settings.json.", path))
+		}
+	}
 	if scope == ScopeGlobal && containsAgent(agentIDs, model.AgentPi) {
 		warning, inspectErr := inspectPiMCP(homeDir)
 		if inspectErr != nil {
@@ -2269,10 +2278,7 @@ func persistSyncManagedAssetStateWithBackground(homeDir string, selection model.
 			latest.BackgroundIntent = background
 			shouldWrite = true
 		}
-		if piBackground != "" && latest.PiBackgroundIntent != piBackground {
-			latest.PiBackgroundIntent = piBackground
-			shouldWrite = true
-		}
+		latest.RecordPiBackground(piBackground)
 		now := time.Now().UTC()
 		latest.LastSyncedAt = &now
 		shouldWrite = true
@@ -2333,7 +2339,7 @@ func RunSync(args []string) (SyncResult, error) {
 	if err != nil {
 		return SyncResult{Agents: agentIDs, Selection: selection}, err
 	}
-	piBackground, err := resolvePiBackgroundCLI(flags.PiBackgroundSubagentsSet, flags.PiBackgroundSubagents, persistedState)
+	piBackground, err := resolvePiBackgroundCLI(homeDir, scope == ScopeGlobal && containsAgent(agentIDs, model.AgentPi), flags.PiBackgroundSubagentsSet, flags.PiBackgroundSubagents, persistedState)
 	if err != nil {
 		return SyncResult{Agents: agentIDs, Selection: selection}, err
 	}
