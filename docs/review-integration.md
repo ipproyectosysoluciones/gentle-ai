@@ -57,6 +57,12 @@ The provider-issued `repository_context` stays opaque (#3797). Its format depend
 
 The OpenCode relay resolves `rctx3` only; given `rctx2`, it refuses and names the OpenCode STATUS that reissues the Task. Other commands dispatch by prefix, so an OpenCode host can run `capture-result`, `capture-unachievable`, or `lens-context` with its collect input from any cwd. The targeted validator's corrected `inspect-candidate` also accepts either prefix. The direct corrected-inspection resolver requires the open correction authority instead of rebuilding the live correction, so it stays bound to the frozen request after later workspace edits. The provider-issued binding entrypoint that `gentle-ai review inspect-candidate` uses still rebuilds the request from the live tree, so it can refuse after workspace drift. A tampered handle, another user's handle, a moved or replaced root, or stale authority refuses without mutation. An unsafe key file refuses with its repair.
 
+### First dispatch on new Pi reviews
+
+The first reviewer task changes the store revision, **not** the collect binding. Go records dispatch before printing a task (`capture-result --materialize` or `lens-context`) or invoking a reviewer, even through another runtime. Each lens keeps its original collect tokens for submission. Preflight and STATUS do not record dispatch.
+
+Submitting a result directly or exporting a bundle also counts: a copy could issue a task independently. With RDD disabled, operations requiring that first write refuse. A failed delivery after the write still counts; dispatch proves neither a result nor approval. Older reviews remain untracked. Use the updated provider for tracked reviews; older binaries reject the new field.
+
 ### Opaque repository-context refusals
 
 An `rctx2_` handle is an opaque hexadecimal digest, not a path or proof of active authority. Resolution checks the supplied repository and binding against current authority without mutating it.
@@ -377,9 +383,19 @@ They never allow, approve, block, commit, push, or open a pull request. Delivery
 
 Terminal review state is informational and never authorizes a commit. Commit, push, PR, release, and archive follow ordinary repository policy and require their own explicit authorization. For a selected repository B, any authorized delivery action runs in B only.
 
-## Mark an empty incomplete directory without moving it
+## Inspect technical maintenance
 
-Run `gentle-ai review maintenance --cwd ROOT --lineage ID` (each flag once). With RDD enabled, only an isolated, empty compact directory without aliases or lock contention qualifies. On `none` or failure, stop without retry or fallback.
+Run `gentle-ai review maintenance --cwd ROOT --lineage ID` (each flag once). With RDD enabled, follow only the returned operation. On `none`, failure or uncertainty, stop without retry or manual fallback.
+
+### Abandon before first dispatch
+
+`review.abandon` requires a sole pristine Pi review with explicit unissued evidence and a changed high-risk workspace candidate in the original worktree, same base and paths. Historical or ambiguous work stays in place. Repeat once with `--binding EXACT` to quarantine the old review, not worktree files. This neither starts nor approves a review.
+
+Require exit zero, a committed pristine audit in `record` and the same `replacement` as offered. Match `predecessor_revision` and `predecessor_target_identity` to the audit. For one ordinary ASSESS → INSPECT → START, verify `lineage_id`, `target_identity`, `lenses`, `lenses_reason` and optional `escalate` (`item`, `reason`). Empty `lenses_reason` means use defaults, not an explicit selection. Stop on any mismatch.
+
+### Mark an empty incomplete directory without moving it
+
+Only an isolated, empty compact directory without aliases or lock contention qualifies.
 In `gentle-ai.review-maintenance/v1`, `review.reclaim` reports eligibility only. Its opaque `binding` identifies the directory and worktree. Inspection leaves the directory visible and occupied; it grants no execution, reuse or approval.
 
 For `operation: review.reclaim`, repeat once in the same worktree with `--binding EXACT`. Any file disqualifies the directory.
